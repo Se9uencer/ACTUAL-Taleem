@@ -1,103 +1,29 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { createClientComponentClient } from "@/lib/supabase/client"
 import { CalendarIcon, CheckCircleIcon, XCircleIcon, ClockIcon, UsersIcon, Trash2Icon } from "lucide-react"
-// Import the date utility functions
 import { formatDatePST, isPastDuePST } from "@/lib/date-utils"
-import { getStudentCountForAssignment } from '@/lib/supabase/client'
 import { useAssignmentDeletion } from "@/hooks/use-assignment-deletion"
 import { DeleteAssignmentModal } from "@/components/ui/delete-assignment-modal"
 import { dynamicAccent } from "@/lib/accent-utils"
+import type { AssignmentWithCounts } from "@/lib/data/assignments"
 
-interface Assignment {
-  id: string
-  title: string
-  surah: string
-  surah_name?: string
-  start_ayah?: number
-  end_ayah?: number
-  due_date: string
-  created_at: string
-  class_id: string
-  teacher_id: string
-  submission_count?: number
-  student_count?: number
-}
-
-export default function AssignmentsList({ classId }: { classId: string }) {
-  const [assignments, setAssignments] = useState<Assignment[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+export default function AssignmentsList({
+  initialAssignments,
+  classId,
+}: {
+  initialAssignments: AssignmentWithCounts[]
+  classId: string
+}) {
+  const [assignments, setAssignments] = useState<AssignmentWithCounts[]>(initialAssignments)
   const [deleteModalData, setDeleteModalData] = useState<{
     isOpen: boolean
-    assignment: Assignment | null
+    assignment: AssignmentWithCounts | null
   }>({ isOpen: false, assignment: null })
   const { deleteAssignment, isDeleting } = useAssignmentDeletion()
 
-  useEffect(() => {
-    const loadAssignments = async () => {
-      try {
-        setLoading(true)
-        const supabase = createClientComponentClient()
-
-        // Fetch assignments for this class
-        const { data: assignmentsData, error: assignmentsError } = await supabase
-          .from("assignments")
-          .select("*")
-          .eq("class_id", classId)
-          .order("due_date", { ascending: false })
-
-        if (assignmentsError) {
-          throw assignmentsError
-        }
-
-        if (!assignmentsData || assignmentsData.length === 0) {
-          setAssignments([])
-          setLoading(false)
-          return
-        }
-
-        // For each assignment, get the submission count and student count
-        const assignmentsWithDetails = await Promise.all(
-          (assignmentsData as unknown[] as Assignment[]).map(async (assignment: Assignment) => {
-            // Count recitations for this assignment
-            const { count: submissionCount, error: submissionCountError } = await supabase
-              .from("recitations")
-              .select("*", { count: "exact", head: true })
-              .eq("assignment_id", assignment.id)
-
-            // Count students assigned to this assignment using the helper
-            const studentCount = await getStudentCountForAssignment(supabase, assignment.id);
-
-            if (submissionCountError) {
-              console.error("Error counting submissions:", submissionCountError)
-            }
-
-            return {
-              ...assignment,
-              submission_count: submissionCount || 0,
-              student_count: studentCount,
-            } as Assignment;
-          }),
-        )
-        setAssignments(assignmentsWithDetails);
-      } catch (err: any) {
-        console.error("Error loading assignments:", err)
-        setError(err.message)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    if (classId) {
-      loadAssignments()
-    }
-  }, [classId])
-
-  // Handle assignment deletion
-  const handleDeleteClick = (assignment: Assignment) => {
+  const handleDeleteClick = (assignment: AssignmentWithCounts) => {
     setDeleteModalData({ isOpen: true, assignment })
   }
 
@@ -140,33 +66,6 @@ export default function AssignmentsList({ classId }: { classId: string }) {
     return `${surahNameOnly} - Ayahs ${startAyah}-${endAyah}`
   }
 
-  // Format date to display in a readable format
-  const formatDate = (dateString: string) => {
-    return formatDatePST(dateString)
-  }
-
-  // Check if an assignment is past due
-  const isPastDue = (dueDate: string) => {
-    return isPastDuePST(dueDate)
-  }
-
-  if (loading) {
-    return (
-      <div className="text-center py-8">
-        <div className={`inline-block h-8 w-8 animate-spin rounded-full ${dynamicAccent.spinner.ring}`}></div>
-        <p className="mt-2 text-gray-600">Loading assignments...</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-50 text-red-600 p-4 rounded-md">
-        <p>Error loading assignments: {error}</p>
-      </div>
-    )
-  }
-
   if (assignments.length === 0) {
     return (
       <div className="text-center py-8">
@@ -193,7 +92,7 @@ export default function AssignmentsList({ classId }: { classId: string }) {
           <div
             key={assignment.id}
             className={`border rounded-lg p-4 ${
-              isPastDue(assignment.due_date) ? "bg-gray-50 border-gray-300" : "bg-white"
+              isPastDuePST(assignment.due_date!) ? "bg-gray-50 border-gray-300" : "bg-white"
             }`}
           >
             <div className="flex justify-between items-start">
@@ -219,19 +118,19 @@ export default function AssignmentsList({ classId }: { classId: string }) {
               <div className="flex flex-col items-end">
                 <div className="flex items-center">
                   <CalendarIcon className="h-4 w-4 text-gray-500 mr-1" />
-                  <span className="text-sm text-gray-600">Due: {formatDate(assignment.due_date)}</span>
+                  <span className="text-sm text-gray-600">Due: {formatDatePST(assignment.due_date!)}</span>
                 </div>
                 <div
                   className={`flex items-center mt-1 ${
-                    isPastDue(assignment.due_date) ? "text-red-600" : "text-green-600"
+                    isPastDuePST(assignment.due_date!) ? "text-red-600" : "text-green-600"
                   }`}
                 >
-                  {isPastDue(assignment.due_date) ? (
+                  {isPastDuePST(assignment.due_date!) ? (
                     <XCircleIcon className="h-4 w-4 mr-1" />
                   ) : (
                     <ClockIcon className="h-4 w-4 mr-1" />
                   )}
-                  <span className="text-xs">{isPastDue(assignment.due_date) ? "Past due" : "Active"}</span>
+                  <span className="text-xs">{isPastDuePST(assignment.due_date!) ? "Past due" : "Active"}</span>
                 </div>
               </div>
             </div>
@@ -279,7 +178,8 @@ export default function AssignmentsList({ classId }: { classId: string }) {
             deleteModalData.assignment.title ||
             (deleteModalData.assignment.surah_name && deleteModalData.assignment.start_ayah && deleteModalData.assignment.end_ayah
               ? generateAssignmentTitle(deleteModalData.assignment.surah_name, deleteModalData.assignment.start_ayah, deleteModalData.assignment.end_ayah)
-              : deleteModalData.assignment.surah)
+              : deleteModalData.assignment.surah) ||
+            "Assignment"
           }
           submissionCount={deleteModalData.assignment.submission_count || 0}
           studentCount={deleteModalData.assignment.student_count || 0}

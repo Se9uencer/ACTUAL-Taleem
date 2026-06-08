@@ -3,6 +3,11 @@ import type { Tables } from "@/types/supabase";
 
 export type ClassRow = Tables<"classes">;
 
+export type ClassWithStudentCount = ClassRow & {
+  student_count: number;
+  schools: { name: string } | null;
+};
+
 // Only the profile fields needed when listing students in a class.
 export type ClassStudent = Pick<
   Tables<"profiles">,
@@ -33,6 +38,46 @@ export async function getClassesForTeacher(
 
   if (error) return [];
   return data ?? [];
+}
+
+/**
+ * All classes for a teacher with student counts in a single batched query.
+ * Replaces the N+1 Promise.all(map → getStudentCountForClass) in classes/page.tsx.
+ * Throws on DB error.
+ */
+export async function getClassesWithStudentCounts(
+  teacherId: string
+): Promise<ClassWithStudentCount[]> {
+  const supabase = await createClient();
+
+  const [classesResult, enrollmentsResult] = await Promise.all([
+    supabase
+      .from("classes")
+      .select("*, schools(name)")
+      .eq("teacher_id", teacherId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("class_students")
+      .select("class_id")
+      .eq("enrollment_status", "active"),
+  ]);
+
+  if (classesResult.error)
+    throw new Error(`Failed to load classes: ${classesResult.error.message}`);
+
+  const countMap = (enrollmentsResult.data ?? []).reduce<Record<string, number>>(
+    (acc, row) => {
+      acc[row.class_id] = (acc[row.class_id] ?? 0) + 1;
+      return acc;
+    },
+    {}
+  );
+
+  return (classesResult.data ?? []).map((c) => ({
+    ...c,
+    schools: Array.isArray(c.schools) ? c.schools[0] ?? null : c.schools,
+    student_count: countMap[c.id] ?? 0,
+  }));
 }
 
 export async function getStudentsInClass(

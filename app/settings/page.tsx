@@ -1,10 +1,9 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import AuthenticatedLayout from "@/components/authenticated-layout"
 import { useSettings } from "@/contexts/settings-context"
-import { createClientComponentClient } from "@/lib/supabase/client"
-import { useRouter } from "next/navigation"
+import { useAuth } from "@/contexts/auth-context"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { BackButton } from "@/components/ui/back-button"
@@ -21,54 +20,17 @@ import { toast } from "sonner"
 import { AccentColorSelector } from "@/components/ui/accent-color-selector"
 
 export default function SettingsPage() {
-  const [user, setUser] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
+  const { profile, loading } = useAuth()
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
-  const router = useRouter()
-
-  // Fetch user data
-  useEffect(() => {
-    const fetchUserData = async () => {
-      try {
-        setLoading(true)
-        const supabase = createClientComponentClient()
-
-        // Get session
-        const { data: sessionData } = await supabase.auth.getSession()
-
-        if (!sessionData.session) {
-          router.push("/login")
-          return
-        }
-
-        // Get user profile
-        const { data: profileData } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", sessionData.session.user.id)
-          .single()
-
-        if (profileData) {
-          setUser(profileData)
-        }
-      } catch (error) {
-        console.error("Error fetching user data:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchUserData()
-  }, [router])
 
 
+
+  const { signOut } = useAuth()
 
   const handleSignOut = async () => {
     try {
-      const supabase = createClientComponentClient()
-      await supabase.auth.signOut()
-      router.push("/login")
+      await signOut()
     } catch (error) {
       console.error("Error signing out:", error)
       toast.error("Error signing out", { description: "There was a problem signing out. Please try again." })
@@ -118,7 +80,7 @@ export default function SettingsPage() {
                     <div>
                       <p className="text-sm font-medium text-foreground">Name</p>
                       <p className="text-sm text-muted-foreground">
-                        {user?.first_name && user?.last_name ? `${user.first_name} ${user.last_name}` : "Not provided"}
+                        {profile?.first_name && profile?.last_name ? `${profile.first_name} ${profile.last_name}` : "Not provided"}
                       </p>
                     </div>
                   </div>
@@ -127,7 +89,7 @@ export default function SettingsPage() {
                     <Mail className="h-5 w-5 text-muted-foreground mt-0.5" />
                     <div>
                       <p className="text-sm font-medium text-foreground">Email</p>
-                      <p className="text-sm text-muted-foreground">{user?.email}</p>
+                      <p className="text-sm text-muted-foreground">{profile?.email}</p>
                     </div>
                   </div>
 
@@ -135,7 +97,7 @@ export default function SettingsPage() {
                     <Shield className="h-5 w-5 text-muted-foreground mt-0.5" />
                     <div>
                       <p className="text-sm font-medium text-foreground">Role</p>
-                      <p className="text-sm text-muted-foreground capitalize">{user?.role || "Unknown"}</p>
+                      <p className="text-sm text-muted-foreground capitalize">{profile?.role || "Unknown"}</p>
                     </div>
                   </div>
                 </>

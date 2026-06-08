@@ -1,91 +1,27 @@
 "use client"
 
 import type React from "react"
-
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { TaleemLogo } from "@/components/taleem-logo"
 import { FormattedCodeInput } from "@/components/ui/formatted-code-input"
 import { createClientComponentClient } from "@/lib/supabase/client"
-import { supabaseConfig } from "@/lib/config"
+import { useAuth } from "@/contexts/auth-context"
 
 export default function JoinClassPage() {
+  const { user, profile, loading: authLoading } = useAuth()
   const [classCode, setClassCode] = useState("")
-  const [loading, setLoading] = useState(true)
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
-  const [profile, setProfile] = useState<any>(null)
-  const [supabase, setSupabase] = useState<any>(null)
 
   const router = useRouter()
 
-  useEffect(() => {
-    // Initialize Supabase client
-    if (!supabaseConfig.isValid()) {
-      setError("Invalid Supabase configuration")
-      setLoading(false)
-      return
-    }
-
-    try {
-      const client = createClientComponentClient()
-      setSupabase(client)
-
-      const loadUserData = async () => {
-        try {
-          // Check if user is authenticated
-          const { data: sessionData, error: sessionError } = await client.auth.getSession()
-
-          if (sessionError) {
-            throw new Error(`Authentication error: ${sessionError.message}`)
-          }
-
-          if (!sessionData.session) {
-            router.push("/login")
-            return
-          }
-
-          const userId = sessionData.session.user.id
-
-          // Get user profile
-          const { data: profileData, error: profileError } = await client
-            .from("profiles")
-            .select("*")
-            .eq("id", userId)
-            .single()
-
-          if (profileError) {
-            throw new Error(`Failed to load profile: ${profileError.message}`)
-          }
-
-          if (!profileData) {
-            throw new Error("Profile not found")
-          }
-
-          setProfile(profileData)
-
-          // Check if user is a student
-          if (profileData.role !== "student") {
-            setError("Only students can join classes")
-          }
-
-          setLoading(false)
-        } catch (error: any) {
-          console.error("Error loading data:", error)
-          setError(error.message)
-          setLoading(false)
-        }
-      }
-
-      loadUserData()
-    } catch (error: any) {
-      console.error("Error initializing Supabase client:", error)
-      setError(error.message)
-      setLoading(false)
-    }
-  }, [router])
+  // Role check — middleware already blocks unauthenticated users
+  if (!authLoading && profile && profile.role !== "student") {
+    setError("Only students can join classes")
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -95,20 +31,15 @@ export default function JoinClassPage() {
       return
     }
 
+    if (!user) return
+
     setJoining(true)
     setError(null)
     setSuccess(null)
 
     try {
-      if (!supabase) {
-        throw new Error("Supabase client not initialized")
-      }
+      const supabase = createClientComponentClient()
 
-      if (!profile) {
-        throw new Error("User profile not loaded")
-      }
-
-      // Find the class with this code
       const { data: classData, error: classError } = await supabase
         .from("classes")
         .select("*")
@@ -122,47 +53,33 @@ export default function JoinClassPage() {
         throw new Error(`Failed to find class: ${classError.message}`)
       }
 
-      if (!classData) {
-        throw new Error("Class not found")
-      }
+      if (!classData) throw new Error("Class not found")
 
-      // Check if student is already enrolled in this class
+      // Check if already enrolled
       const { data: existingEnrollment, error: enrollmentCheckError } = await supabase
         .from("class_students")
         .select("*")
         .eq("class_id", classData.id)
-        .eq("student_id", profile.id)
+        .eq("student_id", user.id)
         .single()
 
-      if (existingEnrollment) {
-        throw new Error("You are already enrolled in this class")
-      }
+      if (existingEnrollment) throw new Error("You are already enrolled in this class")
 
       if (enrollmentCheckError && enrollmentCheckError.code !== "PGRST116") {
         throw new Error(`Failed to check enrollment: ${enrollmentCheckError.message}`)
       }
 
-      // Enroll the student in the class
       const { error: joinError } = await supabase.from("class_students").insert({
         class_id: classData.id,
-        student_id: profile.id,
+        student_id: user.id,
         joined_at: new Date().toISOString(),
       })
 
-      if (joinError) {
-        console.error("Join error details:", joinError)
-        throw new Error(`Error joining class: ${joinError.message}`)
-      }
+      if (joinError) throw new Error(`Error joining class: ${joinError.message}`)
 
       setSuccess(`Successfully joined ${classData.name}!`)
-
-      // Clear the form
       setClassCode("")
-
-      // Redirect to dashboard after a short delay
-      setTimeout(() => {
-        router.push("/dashboard")
-      }, 2000)
+      setTimeout(() => router.push("/dashboard"), 2000)
     } catch (error: any) {
       console.error("Error joining class:", error)
       setError(error.message)
@@ -171,11 +88,10 @@ export default function JoinClassPage() {
     }
   }
 
-  if (loading) {
+  if (authLoading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <TaleemLogo className="h-12 w-auto text-primary mb-4" />
-        <p className="text-muted-foreground mb-2">Loading...</p>
         <div className="w-16 h-1 bg-muted rounded-full overflow-hidden">
           <div className="h-full bg-primary animate-pulse"></div>
         </div>
@@ -211,7 +127,6 @@ export default function JoinClassPage() {
               <p>{error}</p>
             </div>
           )}
-
           {success && (
             <div className="mb-4 p-3 bg-success/10 text-success rounded-md">
               <p>{success}</p>
@@ -240,14 +155,14 @@ export default function JoinClassPage() {
               <div className="flex justify-end space-x-3 pt-4">
                 <Link
                   href="/dashboard"
-                  className="px-4 py-2 border border-border rounded-md shadow-sm text-sm font-medium text-muted-foreground bg-background hover:bg-muted focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring"
+                  className="px-4 py-2 border border-border rounded-md shadow-sm text-sm font-medium text-muted-foreground bg-background hover:bg-muted"
                 >
                   Cancel
                 </Link>
                 <button
                   type="submit"
                   disabled={joining || !classCode.trim()}
-                  className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50"
+                  className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 disabled:opacity-50"
                 >
                   {joining ? "Joining..." : "Join Class"}
                 </button>

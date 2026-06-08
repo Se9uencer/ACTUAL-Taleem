@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react"
 import AssignmentsList from "./assignments-list"
+import type { AssignmentWithCounts } from "@/lib/data/assignments"
 import { DeleteClassModal } from "@/components/ui/delete-class-modal"
 import { useClassDeletion } from "@/hooks/use-class-deletion"
 import { toast } from "sonner"
@@ -67,6 +68,7 @@ interface ClassDetailsClientProps {
   studentCount: number
   isTeacher: boolean
   userId: string
+  initialAssignments: AssignmentWithCounts[]
 }
 
 const generateAssignmentTitle = (
@@ -85,6 +87,7 @@ export function ClassDetailsClient({
   studentCount,
   isTeacher,
   userId,
+  initialAssignments,
 }: ClassDetailsClientProps) {
   const router = useRouter()
   const { deleteClass, isDeleting } = useClassDeletion()
@@ -563,7 +566,7 @@ export function ClassDetailsClient({
                       Create Assignment
                     </Link>
                   </div>
-                  <AssignmentsList classId={classData.id} />
+                  <AssignmentsList initialAssignments={initialAssignments} classId={classData.id} />
                 </div>
               )}
             </div>
