@@ -1,5 +1,6 @@
 import { redirect, notFound } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { getAssignmentsWithCounts } from "@/lib/data/assignments"
 import { ClassDetailsClient } from "./class-details-client"
 import type { ClassData, ClassStudentLink } from "./class-details-client"
 
@@ -68,6 +69,10 @@ export default async function ClassDetailsPage({
     (row) => row.profiles?.role === "student"
   ).length
 
+  // Assignments with batched counts — run in parallel with the above where possible,
+  // but depends on classId which is already known, so fire here.
+  const assignments = await getAssignmentsWithCounts(classId)
+
   // Shape passed to the client
   const classData: ClassData = {
     id: classDetails.id,
@@ -88,6 +93,7 @@ export default async function ClassDetailsPage({
       studentCount={studentCount}
       isTeacher={isTeacher}
       userId={user.id}
+      initialAssignments={assignments}
     />
   )
 }

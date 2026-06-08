@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClientComponentClient } from "@/lib/supabase/client"
+import { useAuth } from "@/contexts/auth-context"
 import { ClaimChildForm } from "./claim-child-form"
 import { ChildrenList } from "./children-list"
 import { ChildProgressView } from "./child-progress-view"
@@ -10,77 +11,42 @@ import { ChildrenPerformanceOverview } from "./children-performance-overview"
 import AuthenticatedLayout from "@/components/authenticated-layout"
 
 export default function ParentDashboardPage() {
-  const [profile, setProfile] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
+  const { user, profile, loading: authLoading } = useAuth()
+  const [dataLoading, setDataLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [claimedChildren, setClaimedChildren] = useState<any[]>([])
   const [selectedChildId, setSelectedChildId] = useState<string | null>(null)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
-  const [supabase, setSupabase] = useState<any>(null)
 
   const router = useRouter()
 
-  // Refresh the children list when a new child is claimed
   const refreshChildren = () => {
     setRefreshTrigger((prev) => prev + 1)
   }
 
   useEffect(() => {
+    if (authLoading) return
+    if (!user) return // middleware guarantees this won't happen, but keeps TS happy
+    if (profile && profile.role !== "parent") {
+      router.push("/dashboard")
+      return
+    }
+
     async function loadData() {
       try {
-        setLoading(true)
+        setDataLoading(true)
         const client = createClientComponentClient()
-        setSupabase(client)
-
-        // Check if user is authenticated
-        const { data: sessionData, error: sessionError } = await client.auth.getSession()
-
-        if (sessionError) {
-          throw new Error(`Authentication error: ${sessionError.message}`)
-        }
-
-        if (!sessionData.session) {
-          router.push("/login")
-          return
-        }
-
-        const userId = sessionData.session.user.id
-
-        // Get user profile
-        const { data: profileData, error: profileError } = await client
-          .from("profiles")
-          .select("*")
-          .eq("id", userId)
-          .single()
-
-        if (profileError) {
-          throw new Error(`Failed to load profile: ${profileError.message}`)
-        }
-
-        if (!profileData) {
-          throw new Error("Profile not found")
-        }
-
-        // Verify user is a parent
-        if (profileData.role !== "parent") {
-          router.push("/dashboard")
-          return
-        }
-
-        setProfile(profileData)
-
-        // Fetch claimed children
-        await fetchClaimedChildren(client, userId)
+        await fetchClaimedChildren(client, user!.id)
       } catch (error: any) {
         console.error("Error loading parent dashboard:", error)
         setError(error.message || "An unexpected error occurred")
       } finally {
-        setLoading(false)
+        setDataLoading(false)
       }
     }
 
     loadData()
-  }, [router, refreshTrigger])
+  }, [user, profile, authLoading, router, refreshTrigger])
 
   const fetchClaimedChildren = async (client: any, parentId: string) => {
     try {
@@ -155,6 +121,8 @@ export default function ParentDashboardPage() {
     setSelectedChildId(childId)
   }
 
+  const loading = authLoading || dataLoading
+
   if (loading) {
     return (
       <AuthenticatedLayout>
@@ -200,7 +168,7 @@ export default function ParentDashboardPage() {
         {/* Claim Child Form */}
         <div className="bg-white shadow rounded-lg p-6">
           <h2 className="text-xl font-semibold mb-4">Link Your Child's Account</h2>
-          <ClaimChildForm parentId={profile.id} onSuccess={refreshChildren} />
+          <ClaimChildForm parentId={user!.id} onSuccess={refreshChildren} />
         </div>
 
         {/* Performance Overview */}

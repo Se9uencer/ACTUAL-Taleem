@@ -6,57 +6,13 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { CheckCircleIcon, XCircleIcon, ClockIcon, PlayIcon, PauseIcon, AlertTriangleIcon, BookOpenIcon } from "lucide-react"
 import { formatDateTimePST } from "@/lib/date-utils"
+import { getSubmissionsForAssignment } from "@/lib/data/assignments"
+import type { StudentSubmission, SubmissionRow } from "@/lib/data/assignments"
 
-interface VerseFeedback {
-  surah: number;
-  ayah: number;
-  expectedText: string;
-  transcribedText: string;
-  normalizedExpected: string;
-  normalizedTranscribed: string;
-  accuracy: number;
-  differences: Array<{
-    position: number;
-    expected: string;
-    transcribed: string;
-  }>;
-  feedback: string;
-}
-
-interface Submission {
-  id: string;
-  student_id: string;
-  assignment_id: string;
-  audio_url: string;
-  submitted_at: string;
-  is_latest: boolean;
-  student_name: string;
-  student_email: string;
-  transcription?: string;
-  transcription_status?: 'pending' | 'completed' | 'error';
-  transcription_error?: string;
-  verse_feedback?: VerseFeedback[];
-  feedback?: {
-    id: string;
-    accuracy: number;
-    notes: string;
-  };
-}
-
-interface StudentSubmissions {
-  student_id: string;
-  student_name: string;
-  student_email: string;
-  submissions: Submission[];
-  latest_submission: Submission | null;
-  has_submitted: boolean;
-}
-
-// Helper to compute average verse accuracy to 2 decimal places
 function getAverageVerseAccuracy(verseFeedback: any[] | undefined, fallback: number | undefined) {
   if (Array.isArray(verseFeedback) && verseFeedback.length > 0) {
     const avg = verseFeedback.reduce((sum, v) => sum + (typeof v.accuracy === 'number' ? v.accuracy : 0), 0) / verseFeedback.length;
-    return Math.round(avg * 10000) / 100; // 2 decimal places
+    return Math.round(avg * 10000) / 100;
   }
   return typeof fallback === 'number' ? Math.round(fallback * 10000) / 100 : 0;
 }
@@ -68,73 +24,17 @@ export default function SubmissionsList({
   assignmentId: string
   dueDate: string
 }) {
-  const [studentSubmissions, setStudentSubmissions] = useState<StudentSubmissions[]>([])
+  const [studentSubmissions, setStudentSubmissions] = useState<StudentSubmission[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null)
   const audioRefs = useRef<Map<string, HTMLAudioElement>>(new Map())
 
-  // Define loadSubmissions so it can be reused by the real-time subscription
   const loadSubmissions = async () => {
     try {
       const supabase = createClientComponentClient()
-
-      const { data: assignedStudents, error: assignedError } = await supabase
-        .from("assignment_students")
-        .select("student_id")
-        .eq("assignment_id", assignmentId)
-
-      if (assignedError) throw assignedError;
-      const studentIds = assignedStudents?.map((s) => s.student_id) || []
-      
-      const { data: profiles, error: profilesError } = await supabase
-        .from("profiles")
-        .select("id, first_name, last_name, email")
-        .in("id", studentIds);
-
-      if (profilesError) throw profilesError;
-
-      const { data: recitations, error: recitationsError } = await supabase
-        .from("recitations")
-        .select(`
-          id, student_id, assignment_id, audio_url, submitted_at, is_latest,
-          transcription, transcription_status, transcription_error, verse_feedback,
-          feedback (id, accuracy, notes)
-        `)
-        .eq("assignment_id", assignmentId)
-        .order("submitted_at", { ascending: false })
-
-      if (recitationsError) throw recitationsError;
-      
-      const submissionsByStudent = profiles.map(profile => {
-          const studentRecitations = recitations?.filter(r => r.student_id === profile.id) || [];
-          const latestSubmission = studentRecitations.find(r => r.is_latest) || studentRecitations[0] || null;
-
-          // Add student info to each submission
-          const submissionsWithStudentInfo = studentRecitations.map(rec => ({
-            ...rec,
-            student_name: `${profile.first_name} ${profile.last_name}`,
-            student_email: profile.email as string
-          })) as unknown as Submission[];
-
-          const latestSubmissionWithInfo = latestSubmission ? {
-            ...latestSubmission,
-            student_name: `${profile.first_name} ${profile.last_name}`,
-            student_email: profile.email as string
-          } as unknown as Submission : null;
-
-          return {
-              student_id: profile.id as string,
-              student_name: `${profile.first_name} ${profile.last_name}`,
-              student_email: profile.email as string,
-              submissions: submissionsWithStudentInfo,
-              latest_submission: latestSubmissionWithInfo,
-              has_submitted: studentRecitations.length > 0,
-          };
-      });
-
-      setStudentSubmissions(submissionsByStudent);
-      
+      const data = await getSubmissionsForAssignment(supabase, assignmentId)
+      setStudentSubmissions(data)
     } catch (err: any) {
       console.error("Error loading submissions:", err)
       setError(err.message)
@@ -210,9 +110,11 @@ export default function SubmissionsList({
     return <div className="bg-destructive/10 text-destructive border border-destructive/20 p-4 rounded-md">Error: {error}</div>
   }
 
+  const isOverallDuePast = new Date(dueDate) < new Date()
+
   return (
     <div className="space-y-6">
-      {studentSubmissions.map((student) => (
+      {studentSubmissions.map((student: StudentSubmission) => (
         <div key={student.student_id} className="border border-border rounded-lg overflow-hidden shadow-sm">
           <div className="p-4 bg-card flex justify-between items-center">
             <div>
@@ -221,11 +123,11 @@ export default function SubmissionsList({
             </div>
             <div className={`flex items-center text-xs font-medium px-2 py-1 rounded-full ${
                               student.has_submitted ? 'bg-success/20 text-success' :
-              new Date(dueDate) < new Date() ? 'bg-destructive/20 text-destructive' :
+              isOverallDuePast ? 'bg-destructive/20 text-destructive' :
               'bg-warning/20 text-warning'
             }`}>
-                {student.has_submitted ? <CheckCircleIcon className="h-3 w-3 mr-1"/> : new Date(dueDate) < new Date() ? <XCircleIcon className="h-3 w-3 mr-1"/> : <ClockIcon className="h-3 w-3 mr-1"/>}
-                {student.has_submitted ? 'Submitted' : new Date(dueDate) < new Date() ? 'Overdue' : 'Pending'}
+                {student.has_submitted ? <CheckCircleIcon className="h-3 w-3 mr-1"/> : isOverallDuePast ? <XCircleIcon className="h-3 w-3 mr-1"/> : <ClockIcon className="h-3 w-3 mr-1"/>}
+                {student.has_submitted ? 'Submitted' : isOverallDuePast ? 'Overdue' : 'Pending'}
             </div>
           </div>
           
@@ -253,10 +155,10 @@ export default function SubmissionsList({
                               <div className="flex-1 bg-muted rounded-full h-2.5">
                                 <div
                                   className="bg-success h-2.5 rounded-full"
-                                  style={{ width: `${getAverageVerseAccuracy(student.latest_submission.verse_feedback, student.latest_submission.feedback.accuracy)}%` }}
+                                  style={{ width: `${getAverageVerseAccuracy(student.latest_submission.verse_feedback ?? undefined, student.latest_submission.feedback.accuracy)}%` }}
                                 ></div>
                               </div>
-                              <span className="font-semibold text-lg">{getAverageVerseAccuracy(student.latest_submission.verse_feedback, student.latest_submission.feedback.accuracy)}%</span>
+                              <span className="font-semibold text-lg">{getAverageVerseAccuracy(student.latest_submission.verse_feedback ?? undefined, student.latest_submission.feedback.accuracy)}%</span>
                             </div>
                           </div>
                         )}
