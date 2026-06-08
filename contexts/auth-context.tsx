@@ -170,7 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session: null
       }))
     }
-  }, [supabase.auth, updateAuthState])
+  }, [supabase, updateAuthState])
 
   const signIn = useCallback(async (email: string, password: string) => {
     try {
@@ -206,7 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false)
       return { error: errorMessage }
     }
-  }, [supabase.auth, updateAuthState])
+  }, [supabase, updateAuthState])
 
   const signOut = useCallback(async () => {
     try {
@@ -236,7 +236,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       router.push('/login')
     }
-  }, [supabase.auth, router])
+  }, [supabase, router])
 
   // Initialize auth state and set up auth listener
   useEffect(() => {
@@ -302,7 +302,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [supabase.auth, updateAuthState])
+  }, [supabase, updateAuthState])
 
   const contextValue: AuthContextType = {
     ...authState,
