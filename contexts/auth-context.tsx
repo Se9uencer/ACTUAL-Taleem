@@ -47,7 +47,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Without this, every re-render (e.g. setLoading) creates a new supabase
   // object which changes supabase.auth, re-triggers the useEffect, and spawns
   // duplicate auth subscriptions / parallel loadProfile calls that hang.
-  const supabase = useMemo(() => createClient(), [])
+  // createClient() must not run during SSR prerender (env vars unavailable at
+  // build time). The null guard means all auth operations are no-ops until the
+  // component mounts in the browser, which is correct — auth is client-only.
+  const supabase = useMemo(
+    () => (typeof window !== "undefined" ? createClient() : null!),
+    []
+  )
 
   const setLoading = (loading: boolean) => {
     setAuthState(prev => ({ ...prev, loading }))
