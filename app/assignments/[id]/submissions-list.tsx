@@ -6,8 +6,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { CheckCircleIcon, XCircleIcon, ClockIcon, PlayIcon, PauseIcon, AlertTriangleIcon, BookOpenIcon } from "lucide-react"
 import { formatDateTimePST } from "@/lib/date-utils"
-import { getSubmissionsForAssignment } from "@/lib/data/assignments"
-import type { StudentSubmission, SubmissionRow } from "@/lib/data/assignments"
+import { getSubmissionsForAssignment } from "@/lib/data/assignments.client"
+import type { StudentSubmission, SubmissionRow } from "@/lib/data/assignments.client"
 
 function getAverageVerseAccuracy(verseFeedback: any[] | undefined, fallback: number | undefined) {
   if (Array.isArray(verseFeedback) && verseFeedback.length > 0) {
