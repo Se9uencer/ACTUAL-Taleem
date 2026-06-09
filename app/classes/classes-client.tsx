@@ -1,26 +1,22 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { createClientComponentClient } from "@/lib/supabase/client"
 import { TaleemLogo } from "@/components/taleem-logo"
 import { Plus, Trash2 } from "lucide-react"
 import { dynamicAccent } from "@/lib/accent-utils"
 import NewClassModal from "./new-class-modal"
 import { DeleteClassModal } from "@/components/ui/delete-class-modal"
 import type { ClassWithStudentCount } from "@/lib/data/classes"
+import { createClass, deleteClass } from "./actions"
 
 export default function ClassesClient({
   initialClasses,
-  teacherId,
   profile,
 }: {
   initialClasses: ClassWithStudentCount[]
-  teacherId: string
   profile: { first_name: string | null; last_name: string | null; email: string; role: string }
 }) {
-  const router = useRouter()
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [deleteModalData, setDeleteModalData] = useState<{
     isOpen: boolean
@@ -28,31 +24,17 @@ export default function ClassesClient({
   }>({ isOpen: false, class: null })
   const [isDeleting, setIsDeleting] = useState(false)
 
-  const refresh = () => router.refresh()
-
   const handleCreateClass = async (classData: Record<string, unknown>) => {
-    const supabase = createClientComponentClient()
-    const { error } = await supabase.from("classes").insert({
-      ...classData,
-      teacher_id: teacherId,
-    })
-    if (error) throw new Error(error.message)
+    await createClass(classData as { name: string; description: string; grade_level: string })
     setIsModalOpen(false)
-    refresh()
   }
 
   const handleDeleteConfirm = async () => {
     if (!deleteModalData.class) return
     setIsDeleting(true)
     try {
-      const supabase = createClientComponentClient()
-      const { error } = await supabase
-        .from("classes")
-        .delete()
-        .eq("id", deleteModalData.class.id)
-      if (error) throw new Error(error.message)
+      await deleteClass(deleteModalData.class.id)
       setDeleteModalData({ isOpen: false, class: null })
-      refresh()
     } catch (err) {
       console.error("Error deleting class:", err)
       alert("Failed to delete class. Please try again.")
