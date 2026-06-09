@@ -25,7 +25,6 @@ export default async function ClassesPage() {
   return (
     <ClassesClient
       initialClasses={classes}
-      teacherId={user.id}
       profile={profile}
     />
   )
