@@ -119,8 +119,14 @@ export default function SignupPage() {
         parentPhone: role === "student" ? parentPhone : null,
       })
 
-      // Redirect to login so the user signs in manually
-      router.push("/login?message=Account created! Please sign in to continue.")
+      // If a session was created (email confirmation disabled), go straight to dashboard.
+      // Going to /login would cause a double-redirect loop (login page redirects
+      // authenticated users to /dashboard), which freezes the Next.js router.
+      if (signUpData.session) {
+        router.push("/dashboard")
+      } else {
+        router.push("/login?message=Account created! Please sign in to continue.")
+      }
     } catch (error: any) {
       console.error("Unexpected Signup Error:", error)
       setError("An unexpected error occurred. Please try again.")
