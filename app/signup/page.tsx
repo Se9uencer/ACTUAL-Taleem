@@ -108,8 +108,10 @@ export default function SignupPage() {
         return
       }
 
-      // Update the profile row the DB trigger created with the full signup data
-      await updateProfile(supabase, signUpData.user.id, {
+      // Back-fill any fields the trigger doesn't set (grade, parent info, student_id).
+      // The trigger now handles role/first_name/last_name from metadata, so this
+      // call is non-critical — fire and forget so it can never block the redirect.
+      updateProfile(supabase, signUpData.user.id, {
         email: normalizedEmail,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
@@ -117,7 +119,7 @@ export default function SignupPage() {
         grade: role === "student" ? grade : null,
         parentEmail: role === "student" ? parentEmail : null,
         parentPhone: role === "student" ? parentPhone : null,
-      })
+      }).catch(console.error)
 
       // If a session was created (email confirmation disabled), go straight to dashboard.
       // Going to /login would cause a double-redirect loop (login page redirects
